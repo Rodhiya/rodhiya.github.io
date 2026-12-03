@@ -8,7 +8,7 @@ category: engineering
 ---
 
 High-power fiber lasers concentrate their waste heat in a few small, hot spots.
-In a summer internship (May–July 2018) at a defense research lab, I designed an
+In a summer internship (May–July 2018), I designed an
 air-cooled assembly to remove **800 W from two heat sources**, using only a
 **450 × 250 × 120 mm** space.
 

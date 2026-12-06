@@ -26,7 +26,7 @@
         {%- if post.description %}
         <p class="card-text">{{ post.description }}</p>
         {%- endif %}
-        <p class="card-date">{{ post.date | date: "%b %-d, %Y" }}</p>
+        <p class="card-date">{{ post.date | date: "%b %-d, %Y" }}{% if post.external_source == 'medium.com' %} · on Medium{% endif %}</p>
       </div>
     </div>
   </a>

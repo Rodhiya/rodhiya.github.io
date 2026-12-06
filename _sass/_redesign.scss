@@ -421,6 +421,18 @@ footer.sticky-bottom.site-footer {
     height: auto;
   }
 
+  .creative-content img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  .creative-source {
+    margin-top: 2rem;
+    font-size: 0.9rem;
+    font-style: italic;
+    color: var(--global-text-color-light);
+  }
+
   .creative-back {
     margin-top: 3rem;
     font-size: 0.9rem;

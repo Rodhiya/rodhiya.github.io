@@ -2,10 +2,10 @@
           <div class="news">
             {% if site.news != blank -%} 
             {%- assign news_size = site.news | size -%}
-            <div class="table-responsive" {% if site.news_scrollable and news_size > 3 %}style="max-height: 9rem"{% endif %}>
+            <div class="table-responsive" {% if site.news_scrollable and news_size > 3 and include.full != true %}style="max-height: 9rem"{% endif %}>
               <table class="table table-sm table-borderless">
               {%- assign news = site.news | reverse -%}
-              {% if site.news_limit %}
+              {% if site.news_limit and include.full != true %}
               {% assign news_limit = site.news_limit %}
               {% else %}
               {% assign news_limit = news_size %}

@@ -69,6 +69,28 @@ h1, h2, h3, h4, h5, h6 {
 
 // News card
 
+// Full news page (/news/): same date column as the homepage card
+.post > article > .news table {
+  color: var(--global-text-color);
+
+  th {
+    font-weight: 400;
+    white-space: nowrap;
+    width: 8rem;
+  }
+
+  td {
+    padding-bottom: 0.75rem;
+  }
+
+  @media (max-width: 575px) {
+    th {
+      width: auto;
+      padding-right: 0.75rem;
+    }
+  }
+}
+
 .news-card {
   margin-top: 4rem;
   padding: 1.25rem 1.5rem 0.75rem;

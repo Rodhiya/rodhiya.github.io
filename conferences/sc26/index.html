@@ -32,7 +32,7 @@
     
     <link rel="shortcut icon" href="data:image/svg+xml,&lt;svg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20100%20100%22&gt;&lt;text%20y=%22.9em%22%20font-size=%2290%22&gt;%F0%9F%8C%8A&lt;/text&gt;&lt;/svg&gt;">
     
-    <link rel="stylesheet" href="/assets/css/main.css?v=1796575891">
+    <link rel="stylesheet" href="/assets/css/main.css?v=1796610855">
     <link rel="canonical" href="https://rodhiya.github.io/conferences/sc26/">
     
     <!-- Dark Mode -->
@@ -265,7 +265,7 @@
   </div>
   <div class="sc-card">
     <h4>HPC and GPUs</h4>
-    <p>CUDA, cuFFT/cuFFTMp, NVSHMEM, MPI, OpenMP, CuPy, Slurm; profiling with Nsight Systems and Nsight Compute</p>
+    <p>CUDA, cuFFT/cuFFTMp, NCCL, NVSHMEM, MPI, OpenMP, CuPy, Slurm; profiling with Nsight Systems and Nsight Compute</p>
   </div>
   <div class="sc-card">
     <h4>Machine learning and data</h4>
@@ -359,9 +359,9 @@
     <li>
 <strong>Allocation:</strong> awarded <strong>1.5 million ACCESS credits</strong> through a Discover allocation for this work (750K available so far).</li>
     <li>
-<strong>Stack:</strong> hand-written CUDA kernels with two interchangeable distributed-FFT backends: cuFFTMp with NVSHMEM GPU-initiated communication, and my own local cuFFT plus GPU-aware <code class="language-plaintext highlighter-rouge">MPI_Alltoall</code>.</li>
+<strong>Stack:</strong> hand-written CUDA kernels and two versions of the distributed FFT. On one node I use cuFFTMp with NVSHMEM GPU-initiated communication. Across nodes I use my own transposes: local cuFFT plus all-to-all exchanges through <strong>NCCL</strong> or <strong>GPU-aware MPI</strong> (Cray MPICH), selectable at run time.</li>
     <li>
-<strong>Design:</strong> 1-D slab decomposition with one rank per GPU; all fields stay resident on the GPU.</li>
+<strong>Design:</strong> 1-D slab decomposition with one rank per GPU and 16 global transposes per time step; all fields stay resident on the GPU. Initial turbulent fields are generated on the GPU (a 2048³ field in under 0.1 s).</li>
     <li>
 <strong>Memory optimization:</strong> reduced the field buffers from 20 to 14 (a ~30% smaller memory footprint), which also cut the time per step by 13%.</li>
   </ul>
@@ -438,11 +438,11 @@
 
   <h3 id="validation">Validation</h3>
 
-  <p>I validated the port stage by stage against an independent NumPy/CuPy solver, matching it to machine precision (relative error ~10<sup>-16</sup>). At 32³, all 715 printed turbulence statistics agree digit for digit with our group’s CPU Fortran code. The results are identical on 1, 2, 4 and 8 GPUs and on two different clusters, and the fields are bitwise identical across GPU counts and repeated runs.</p>
+  <p>I validated the port stage by stage against an independent NumPy/CuPy solver, matching it to machine precision (relative error ~10<sup>-16</sup>). At 32³, all 715 printed turbulence statistics agree digit for digit with our group’s CPU Fortran code. The results are identical on 1, 2, 4 and 8 GPUs and on two different clusters, and the fields are bitwise identical across GPU counts and repeated runs. Across nodes, 2048³ runs on 32, 64 and 128 GPUs give bit-for-bit identical statistics, as do the NCCL and MPI backends.</p>
 
   <h3 id="performance-and-scaling">Performance and scaling</h3>
 
-  <p>Strong scaling on one NCSA Delta node (4× NVIDIA A100-40GB, NVLink):</p>
+  <p>Strong scaling on one NCSA Delta node (4× NVIDIA A100-40GB, NVLink), with the cuFFTMp version:</p>
 
   <figure class="sc-chart sc-scaling">
   <div class="sc-legend">
@@ -553,46 +553,155 @@
 
   <ul>
     <li>
-<strong>Largest grid so far:</strong> 1024³ on a single node of 4 A100s at 366 ms per step, using about 37 GB per GPU.</li>
+<strong>Largest grid on one node:</strong> 1024³ on 4 A100s at 366 ms per step, using about 37 GB per GPU.</li>
     <li>
 <strong>Efficiency:</strong> profiling shows the pointwise kernels run at 83–88% of the GPU’s peak memory bandwidth.</li>
     <li>
 <strong>Communication:</strong> the global transposes take ~34% of a step on 4 GPUs but ~47% on 2, because 2 GPUs share a single NVLink pair while 4 GPUs use three links in parallel.</li>
-    <li>
-<strong>Beyond one node:</strong> a GPU-aware MPI backend now runs 1024³ across nodes (see below), the path toward 2048³ and larger grids.</li>
   </ul>
 
   <h3 id="scaling-across-nodes">Scaling across nodes</h3>
 
-  <p>Taking the code beyond one node exposed a problem in the network layer below NVSHMEM, not in the solver. On Delta’s Slingshot-11 network, the GPU-initiated transposes inside cuFFTMp hang at 512³ on two nodes unless libfabric’s memory-registration cache is turned off. Turning it off makes steps about 16× slower at 256³, and 1024³ still hangs. The same code runs correctly across nodes on an InfiniBand cluster.</p>
+  <p>Across nodes, the code now runs <strong>2048³ on 128 A100s (32 Delta nodes) at 2.83 s per step</strong>, about 3.0 × 10⁹ grid points per second, with <strong>88% strong-scaling efficiency</strong> from 32 to 128 GPUs.</p>
 
-  <p>So I wrote a second version of the distributed FFT that does the transposes with local cuFFT and GPU-aware <code class="language-plaintext highlighter-rouge">MPI_Alltoall</code> instead. It reproduces the cuFFTMp results bit for bit. On two nodes (8 A100s) it is 5.6× faster than the cache-off workaround at 512³, and it runs 1024³, which the NVSHMEM path cannot.</p>
+  <figure class="sc-chart sc-scaling">
+  <div class="sc-legend">
+    <span><i class="sc-swatch sc-s1"></i>2048³</span>
+    <span><i class="sc-swatch sc-s2"></i>1024³</span>
+    <span><i class="sc-swatch sc-ideal"></i>ideal scaling</span>
+  </div>
+  <svg viewbox="0 0 640 250" role="img" aria-labelledby="multinode-title multinode-desc">
+    <title id="multinode-title">Multi-node strong scaling: speedup vs. number of nodes, log-log axes</title>
+    <desc id="multinode-desc">Speedup relative to 8 nodes (32 GPUs), NCCL backend, on log-log axes. 2048 cubed: 1.85 times on 16 nodes and 3.50 times on 32 nodes. 1024 cubed: 1.82 times on 16 nodes and 3.48 times on 32 nodes. Ideal scaling is 2 times and 4 times.</desc>
+    <g class="sc-grid">
+      <line x1="70" y1="190.0" x2="600" y2="190.0"></line>
+      <line x1="70" y1="110.0" x2="600" y2="110.0"></line>
+      <line x1="70" y1="63.2" x2="600" y2="63.2"></line>
+      <line x1="70" y1="30.0" x2="600" y2="30.0"></line>
+    </g>
+    <g class="sc-axis">
+      <text x="60" y="194.0" text-anchor="end">1×</text>
+      <text x="60" y="114.0" text-anchor="end">2×</text>
+      <text x="60" y="67.2" text-anchor="end">3×</text>
+      <text x="60" y="34.0" text-anchor="end">4×</text>
+      <text x="110" y="214" text-anchor="middle">8 nodes (32 GPUs)</text>
+      <text x="330" y="214" text-anchor="middle">16 nodes (64 GPUs)</text>
+      <text x="550" y="214" text-anchor="middle">32 nodes (128 GPUs)</text>
+      <text x="335" y="240" text-anchor="middle">nodes (log scale)</text>
+      <text x="16" y="110" text-anchor="middle" transform="rotate(-90 16 110)">speedup over 8 nodes (log)</text>
+    </g>
+    <polyline class="sc-ideal-line" points="110,190.0 330,110.0 550,30.0"></polyline>
+    <polyline class="sc-line sc-s2" points="110,190.0 330,120.9 550,46.1"></polyline>
+    <polyline class="sc-line sc-s1" points="110,190.0 330,119.0 550,45.4"></polyline>
+    <g class="sc-points">
+      <circle class="sc-s2" cx="330" cy="120.9" r="5"><title>1024³ on 16 nodes: 0.70 s/step, 1.82× (91% efficiency)</title></circle>
+      <circle class="sc-s2" cx="550" cy="46.1" r="5"><title>1024³ on 32 nodes: 0.37 s/step, 3.48× (87% efficiency)</title></circle>
+      <circle class="sc-s1" cx="330" cy="119.0" r="5"><title>2048³ on 16 nodes: 5.36 s/step, 1.85× (92% efficiency)</title></circle>
+      <circle class="sc-s1" cx="550" cy="45.4" r="5"><title>2048³ on 32 nodes: 2.83 s/step, 3.50× (88% efficiency)</title></circle>
+      <circle class="sc-s1" cx="110" cy="190.0" r="5"><title>8 nodes: 9.90 s/step (2048³), 1.28 s/step (1024³)</title></circle>
+    </g>
+    <g class="sc-values">
+      <text x="562" y="34.0">ideal 4×</text>
+      <text x="562" y="53.4">3.5×</text>
+    </g>
+  </svg>
+  <figcaption>Speedup relative to 8 nodes (32 GPUs), from time per step, on log-log axes, so ideal scaling is a straight line. NCCL backend on NCSA Delta (4× A100-40GB per node, one Slingshot-11 NIC per node). The two grids scale almost identically: 91–92% efficiency at 16 nodes and 87–88% at 32.</figcaption>
+</figure>
+
+  <p>Speedup per doubling of nodes (each step compared with the previous one; ideal is 2×):</p>
 
   <div class="table-responsive">
 
     <table class="table table-sm scaling-table">
       <thead>
         <tr>
-          <th>Grid, 2 nodes × 4 A100</th>
-          <th>GPU-aware MPI</th>
-          <th>cuFFTMp / NVSHMEM</th>
+          <th>Step</th>
+          <th>2048³</th>
+          <th>1024³</th>
+          <th>Ideal</th>
         </tr>
       </thead>
       <tbody>
         <tr>
-          <td>256³</td>
-          <td>52 ms/step</td>
-          <td>65 ms (cache on), 1,053 ms (cache off)</td>
+          <td>8 → 16 nodes (32 → 64 GPUs)</td>
+          <td>1.85× (92%)</td>
+          <td>1.82× (91%)</td>
+          <td>2×</td>
         </tr>
         <tr>
-          <td>512³</td>
-          <td>355 ms/step</td>
-          <td>hangs (cache on), 1,972 ms (cache off)</td>
+          <td>16 → 32 nodes (64 → 128 GPUs)</td>
+          <td>1.89× (95%)</td>
+          <td>1.89× (95%)</td>
+          <td>2×</td>
+        </tr>
+      </tbody>
+    </table>
+
+  </div>
+
+  <p>Full timings:</p>
+
+  <div class="table-responsive">
+
+    <table class="table table-sm scaling-table">
+      <thead>
+        <tr>
+          <th>Grid</th>
+          <th>Nodes</th>
+          <th>GPUs</th>
+          <th>Time per step</th>
+          <th>Speedup</th>
+          <th>Efficiency</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>2048³</td>
+          <td>8</td>
+          <td>32</td>
+          <td>9.90 s</td>
+          <td>1.00×</td>
+          <td>—</td>
+        </tr>
+        <tr>
+          <td>2048³</td>
+          <td>16</td>
+          <td>64</td>
+          <td>5.36 s</td>
+          <td>1.85×</td>
+          <td>92%</td>
+        </tr>
+        <tr>
+          <td>2048³</td>
+          <td>32</td>
+          <td>128</td>
+          <td>2.83 s</td>
+          <td>3.50×</td>
+          <td>88%</td>
         </tr>
         <tr>
           <td>1024³</td>
-          <td>2.7 s/step</td>
-          <td>hangs</td>
+          <td>8</td>
+          <td>32</td>
+          <td>1.28 s</td>
+          <td>1.00×</td>
+          <td>—</td>
+        </tr>
+        <tr>
+          <td>1024³</td>
+          <td>16</td>
+          <td>64</td>
+          <td>0.70 s</td>
+          <td>1.82×</td>
+          <td>91%</td>
+        </tr>
+        <tr>
+          <td>1024³</td>
+          <td>32</td>
+          <td>128</td>
+          <td>0.37 s</td>
+          <td>3.48×</td>
+          <td>87%</td>
         </tr>
       </tbody>
     </table>
@@ -601,15 +710,67 @@
 
   <ul>
     <li>
-<strong>Diagnosis:</strong> systematically tested libfabric memory-registration cache monitors and NVSHMEM settings, checking every workaround run against reference statistics.</li>
+<strong>Where the time goes:</strong> at 2048³ on 128 GPUs, the all-to-all exchanges take 97% of each step (2.75 s); the FFTs take 48 ms, packing 12 ms and all other kernels 22 ms. Each node sustains about 12.1–12.5 GB/s from 8 to 32 nodes, so doubling the nodes roughly halves the bytes each node sends, which is why scaling stays close to ideal.</li>
     <li>
-<strong>Network-limited:</strong> I benchmarked the network first with OSU GPU all-to-all tests. Each transform in the new version takes within ~15% of the raw all-to-all time at the same message size, so the step runs at the network limit.</li>
+<strong>NCCL vs. GPU-aware MPI:</strong> NCCL is 1.10–1.41× faster than Cray MPICH in every case I measured, and both give bit-for-bit identical results.</li>
     <li>
-<strong>Validated:</strong> matches analytic Fourier modes to ~10<sup>-15</sup> from 32³ to 1024³ on 1–8 GPUs, and the velocity fields are bitwise identical to the cuFFTMp code at 256³, 512³ and 1024³.</li>
+<strong>What it’s for:</strong> on one node, cuFFTMp over NVLink is still the fastest option per GPU: 1024³ takes 366 ms per step on 4 GPUs, about the same as 128 GPUs across 32 nodes (0.37 s). Multi-node runs are about capacity, making 2048³ and larger grids possible.</li>
+  </ul>
+
+  <div class="table-responsive">
+
+    <table class="table table-sm scaling-table">
+      <thead>
+        <tr>
+          <th>Case</th>
+          <th>NCCL</th>
+          <th>GPU-aware MPI</th>
+          <th>NCCL advantage</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1024³, 1 node (4 GPUs)</td>
+          <td>0.42 s</td>
+          <td>0.59 s</td>
+          <td>1.41×</td>
+        </tr>
+        <tr>
+          <td>1024³, 2 nodes (8 GPUs)</td>
+          <td>2.46 s</td>
+          <td>2.71 s</td>
+          <td>1.10×</td>
+        </tr>
+        <tr>
+          <td>1024³, 32 nodes (128 GPUs)</td>
+          <td>0.37 s</td>
+          <td>0.44 s</td>
+          <td>1.19×</td>
+        </tr>
+        <tr>
+          <td>2048³, 32 nodes (128 GPUs)</td>
+          <td>2.83 s</td>
+          <td>3.49 s</td>
+          <td>1.24×</td>
+        </tr>
+      </tbody>
+    </table>
+
+  </div>
+
+  <h4 id="how-i-got-there">How I got there</h4>
+
+  <p>The first multi-node attempt used cuFFTMp. On Delta’s Slingshot-11 network, its GPU-initiated transposes hang at 512³ on two nodes unless libfabric’s memory-registration cache is turned off, and turning it off makes steps about 16× slower at 256³. The same code runs correctly across nodes on an InfiniBand cluster. So I wrote my own slab transposes over GPU-aware MPI, and then NCCL. They reproduce the cuFFTMp results bit for bit.</p>
+
+  <ul>
     <li>
-<strong>Capacity, not speed:</strong> any grid that fits on one node still runs fastest there; 1024³ takes 366 ms per step on one node versus 2.7 s on two. Multi-node runs are what make 2048³ and larger grids possible.</li>
+<strong>Benchmark first:</strong> I measured the network with OSU GPU all-to-all tests before optimizing, so each transform could be checked against the raw all-to-all time at the same message size.</li>
     <li>
-<strong>Next:</strong> overlapping communication with computation, and runs beyond two nodes.</li>
+<strong>An idea that didn’t pay off:</strong> <code class="language-plaintext highlighter-rouge">MPI_Alltoallw</code> with subarray datatypes (Dalcin, Mortensen &amp; Keyes, 2019) removes the local pack/unpack step. On A100 memory it was correct, but about 6× slower than a packed <code class="language-plaintext highlighter-rouge">MPI_Alltoall</code> on 2 nodes and more than 30× slower on 1, while the packing it removes costs under 1% of a step.</li>
+    <li>
+<strong>Validated:</strong> matches analytic Fourier modes to ~10<sup>-15</sup> from 32³ to 1024³, and the velocity fields are bitwise identical to the cuFFTMp code at 256³, 512³ and 1024³.</li>
+    <li>
+<strong>Next:</strong> skipping the Fourier modes that dealiasing always zeroes, for about 30% fewer bytes in every all-to-all, with a balanced (cyclic) assignment of planes to GPUs; then 4096³ on 64 nodes (256 GPUs) and weak-scaling runs up to 4096³.</li>
   </ul>
 
   <h2 id="what-im-looking-for">What I’m looking for</h2>
@@ -624,7 +785,7 @@
 <strong>Research collaborations</strong> on large-scale simulation, GPU and HPC methods, and ML for scientific data</li>
   </ul>
 
-  <p>I’d also love to talk about distributed FFTs and pseudo-spectral methods at scale, multi-node GPU communication (NVSHMEM vs. GPU-aware MPI), and scaling turbulence DNS toward much larger grids.</p>
+  <p>I’d also love to talk about distributed FFTs and pseudo-spectral methods at scale, multi-node GPU communication (NCCL, GPU-aware MPI and NVSHMEM), and scaling turbulence DNS toward much larger grids.</p>
 
   <h2 id="lets-connect">Let’s connect</h2>
 

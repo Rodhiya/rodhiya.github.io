@@ -32,7 +32,7 @@
     
     <link rel="shortcut icon" href="data:image/svg+xml,&lt;svg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20100%20100%22&gt;&lt;text%20y=%22.9em%22%20font-size=%2290%22&gt;%F0%9F%8C%8A&lt;/text&gt;&lt;/svg&gt;">
     
-    <link rel="stylesheet" href="/assets/css/main.css?v=1796921230">
+    <link rel="stylesheet" href="/assets/css/main.css?v=1797549542">
     <link rel="canonical" href="https://rodhiya.github.io/conferences/sc26/">
     
     <!-- Dark Mode -->
@@ -333,7 +333,7 @@
           <td>Periodic-box turbulence, GPU code</td>
         </tr>
         <tr>
-          <td>Delta</td>
+          <td>Delta and DeltaAI</td>
           <td>NCSA (via ACCESS)</td>
           <td>GPU code development</td>
         </tr>
@@ -562,7 +562,7 @@
 
   <h3 id="scaling-across-nodes">Scaling across nodes</h3>
 
-  <p>Across nodes, the code now runs <strong>2048³ on 256 A100s (64 Delta nodes) at 1.49 s per step</strong>, with <strong>83% strong-scaling efficiency</strong> from 32 to 256 GPUs. Each doubling of the node count keeps 91–96% efficiency.</p>
+  <p>Across nodes, the code now runs <strong>4096³ on 64 GH200 GPUs at 5.69 s per step</strong> on NCSA DeltaAI (<a href="#on-gh200-ncsa-deltaai">below</a>). On Delta’s A100 nodes it runs <strong>2048³ on 256 A100s (64 nodes) at 1.49 s per step</strong>, with <strong>83% strong-scaling efficiency</strong> from 32 to 256 GPUs. Each doubling of the node count keeps 91–96% efficiency.</p>
 
   <figure class="sc-chart sc-scaling">
   <div class="sc-legend">
@@ -822,6 +822,70 @@
 
   </div>
 
+  <h4 id="on-gh200-ncsa-deltaai">4096³ on GH200 (NCSA DeltaAI)</h4>
+
+  <p>On NCSA DeltaAI (4 NVIDIA GH200 GPUs per node, with one network card per GPU), the code runs <strong>4096³ (69 billion grid points) on 16 nodes (64 GPUs) at 5.69 s per time step</strong>, in FP64, about <strong>1.2 × 10¹⁰ grid points per second</strong> at 78 GB per GPU. Its statistics match the 256-GPU Delta run in every printed digit.</p>
+
+  <p>That is <strong>35% faster</strong> than the same code with its communication optimizations switched off, measured on the same nodes the same day. Three changes cut communication by 39%, and none of them changes the results:</p>
+
+  <ul>
+    <li>
+<strong>Compact transposes:</strong> send only the Fourier modes inside the dealiasing sphere, about 70% of the data.</li>
+    <li>
+<strong>Cyclic layout:</strong> deal the Fourier planes out to GPUs in turn, so every GPU’s network card carries the same load. Without it, the busiest GPU still sent 94% of a full transpose.</li>
+    <li>
+<strong>One fewer transform:</strong> a rearranged nonlinear term needs 14 all-to-alls per step instead of 16.</li>
+  </ul>
+
+  <div>
+<figure class="sc-chart">
+  <div class="sc-legend">
+    <span><i class="sc-swatch sc-s1"></i>FFTs</span>
+    <span><i class="sc-swatch sc-s2"></i>pack/unpack</span>
+    <span><i class="sc-swatch sc-s3"></i>all-to-all communication</span>
+    <span><i class="sc-swatch sc-s4"></i>other kernels</span>
+  </div>
+  <svg viewbox="0 0 640 180" role="img" aria-labelledby="c2-break-title c2-break-desc">
+    <title id="c2-break-title">Where the time goes in one 4096-cubed time step, before and after the communication optimizations</title>
+    <desc id="c2-break-desc">16 DeltaAI nodes, 64 GH200 GPUs. Before: 8.80 seconds per step, of which communication 8.24 seconds. After: 5.69 seconds per step, of which communication 5.04 seconds. FFTs about 0.39 seconds in both.</desc>
+    <g class="sc-grid">
+      <line x1="150.0" y1="18" x2="150.0" y2="140"></line>
+      <line x1="300.0" y1="18" x2="300.0" y2="140"></line>
+      <line x1="450.0" y1="18" x2="450.0" y2="140"></line>
+      <line x1="600.0" y1="18" x2="600.0" y2="140"></line>
+    </g>
+    <g class="sc-axis">
+      <text x="150.0" y="158" text-anchor="middle">0 s</text>
+      <text x="300.0" y="158" text-anchor="middle">3 s</text>
+      <text x="450.0" y="158" text-anchor="middle">6 s</text>
+      <text x="600.0" y="158" text-anchor="middle">9 s</text>
+      <text x="138" y="45" text-anchor="end" class="sc-group">Before</text>
+      <text x="138" y="60" text-anchor="end">optimizations off</text>
+      <text x="138" y="107" text-anchor="end" class="sc-group">After</text>
+      <text x="138" y="122" text-anchor="end">all three changes</text>
+      <text x="375" y="176" text-anchor="middle">time per step (s)</text>
+    </g>
+    <g class="sc-bars sc-stack">
+      <rect class="sc-s1" x="150.0" y="30" width="19.8" height="34" rx="2"><title>Before: FFTs 395.1 ms per step</title></rect>
+      <rect class="sc-s2" x="169.8" y="30" width="3.8" height="34" rx="2"><title>Before: pack/unpack 76.3 ms per step</title></rect>
+      <rect class="sc-s3" x="173.6" y="30" width="412.1" height="34" rx="2"><title>Before: all-to-all communication 8,241.6 ms per step</title></rect>
+      <rect class="sc-s4" x="585.7" y="30" width="6.6" height="34" rx="2"><title>Before: other kernels 132.3 ms per step</title></rect>
+      <rect class="sc-s1" x="150.0" y="92" width="19.2" height="34" rx="2"><title>After: FFTs 384.2 ms per step</title></rect>
+      <rect class="sc-s2" x="169.2" y="92" width="5.5" height="34" rx="2"><title>After: pack/unpack 110.5 ms per step</title></rect>
+      <rect class="sc-s3" x="174.7" y="92" width="252.2" height="34" rx="2"><title>After: all-to-all communication 5,043.1 ms per step</title></rect>
+      <rect class="sc-s4" x="426.9" y="92" width="9.8" height="34" rx="2"><title>After: other kernels 196.9 ms per step</title></rect>
+    </g>
+    <g class="sc-values">
+      <text x="600.3" y="52">8.80 s</text>
+      <text x="444.7" y="114">5.69 s</text>
+    </g>
+  </svg>
+  <figcaption>One time step of a 4096³ simulation on 16 NCSA DeltaAI nodes (64 NVIDIA GH200 GPUs, FP64), measured the same day on the same nodes with Nsight Systems (rank 0, mean of steps 3–15). Communication falls from 8.24 s to 5.04 s per step; the FFTs and other kernels take under 0.7 s either way.</figcaption>
+</figure>
+</div>
+
+  <p>More on this code, including the optimization steps and validation, is on its <a href="/projects/7_project/">project page</a>.</p>
+
   <h4 id="how-i-got-there">How I got there</h4>
 
   <p>The first multi-node attempt used cuFFTMp. On Delta’s Slingshot-11 network, its GPU-initiated transposes hang at 512³ on two nodes unless libfabric’s memory-registration cache is turned off, and turning it off makes steps about 16× slower at 256³. The same code runs correctly across nodes on an InfiniBand cluster. So I wrote my own slab transposes over GPU-aware MPI, and then NCCL. They reproduce the cuFFTMp results bit for bit.</p>
@@ -834,7 +898,7 @@
     <li>
 <strong>Validated:</strong> matches analytic Fourier modes to ~10<sup>-15</sup> from 32³ to 1024³, and the velocity fields are bitwise identical to the cuFFTMp code at 256³, 512³ and 1024³.</li>
     <li>
-<strong>Next:</strong> cutting communication further by skipping the Fourier modes that dealiasing always zeroes (about 30% fewer bytes in every all-to-all, with a balanced cyclic assignment of planes to GPUs) and transposing one fewer field per right-hand-side evaluation (about 12% less); and reducing GPU memory per grid point by about 40%, so larger grids fit on fewer GPUs.</li>
+<strong>Next:</strong> 8192³ on 128 DeltaAI nodes (512 GH200 GPUs), where I expect about 5.7 s per step (an estimate from the 4096³ run, not yet measured); parallel checkpoint/restart for long production runs; and overlapping all-to-alls with FFTs.</li>
   </ul>
 
   <h2 id="what-im-looking-for">What I’m looking for</h2>

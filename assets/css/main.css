@@ -1648,6 +1648,17 @@ footer.sticky-bottom.site-footer .footer-copyright {
 .sc-page .sc-bars .sc-s2 {
   fill: var(--sc-series-2);
 }
+.sc-page .sc-bars .sc-s3 {
+  fill: var(--sc-series-3);
+}
+.sc-page .sc-bars .sc-s4 {
+  fill: var(--sc-series-4);
+}
+.sc-page .sc-bars.sc-stack rect {
+  stroke: var(--global-bg-color);
+  stroke-width: 1.5;
+}
+.sc-page .sc-bars rect:hover,
 .sc-page .sc-bars path:hover {
   opacity: 0.85;
 }

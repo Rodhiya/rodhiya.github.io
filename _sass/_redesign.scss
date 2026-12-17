@@ -826,7 +826,16 @@ footer.sticky-bottom.site-footer {
   .sc-bars {
     .sc-s1 { fill: var(--sc-series-1); }
     .sc-s2 { fill: var(--sc-series-2); }
+    .sc-s3 { fill: var(--sc-series-3); }
+    .sc-s4 { fill: var(--sc-series-4); }
 
+    // stacked segments: a thin surface-coloured gap between parts
+    &.sc-stack rect {
+      stroke: var(--global-bg-color);
+      stroke-width: 1.5;
+    }
+
+    rect:hover,
     path:hover {
       opacity: 0.85;
     }

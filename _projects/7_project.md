@@ -269,3 +269,13 @@ next. In progress:
 - **Forcing** for statistically stationary turbulence, and overlapping all-to-alls with FFTs.
 
 <p class="text-muted small">All timings are GPU-timeline times on rank 0, from Nsight Systems; most are single runs, and repeats differ by 0.2–2%. Delta and DeltaAI results are not directly comparable (A100 40 GB with one network card per node vs. GH200 with four).</p>
+
+## Acknowledgments
+
+The first version of this code was developed on NYU's Greene and Torch clusters; thanks to NYU IT
+High Performance Computing for its resources, services and staff expertise. The multi-node work
+used Delta and DeltaAI at the National Center for Supercomputing Applications (NCSA) through an
+allocation from the Advanced Cyberinfrastructure Coordination Ecosystem: Services & Support
+(ACCESS) program, which is supported by U.S. National Science Foundation grants #2138259,
+#2138286, #2138307, #2137603 and #2138296. Delta is supported by NSF award OAC 2005572 and the
+State of Illinois; DeltaAI by NSF award OAC 2320345 and the State of Illinois.

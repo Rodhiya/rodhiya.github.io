@@ -10,6 +10,8 @@ on:
       - master
       - main
   workflow_dispatch:
+  schedule:
+    - cron: '0 12 * * *' # daily at 12:00 UTC, to pull new Medium posts
 
 permissions:
   contents: write
